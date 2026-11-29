@@ -686,6 +686,100 @@ mod tests {
 
 
 
+    /// 0..100 x 0..100 map whose terrain is flat at z = 50.
+
+    fn flat_plateau() -> TerrainMap {
+
+        let mut m = TerrainMap::new(0.0, 100.0, 0.0, 100.0, 0.0, 50.0).ok().unwrap();
+
+        m.load_heightmap(&[255; 2 * 2 * 4], 2, 2).ok().unwrap();
+
+        m
+
+    }
+
+
+
+    #[test]
+
+    fn raycast_straight_down_hits_surface() {
+
+        let m = flat_plateau();
+
+        let s = m.raycast(30.0, 70.0, 200.0, 0.0, 0.0, -1.0, 500.0, 1.0).unwrap();
+
+        assert!((s.x - 30.0).abs() < 1e-6 && (s.y - 70.0).abs() < 1e-6);
+
+        assert!((s.z - 50.0).abs() < 1e-6);
+
+        assert!(s.valid);
+
+    }
+
+
+
+    #[test]
+
+    fn raycast_slanted_hit_is_refined_between_steps() {
+
+        let m = flat_plateau();
+
+        // From (10, 50, 100) heading +x and down at 45 degrees: lands at x = 60.
+
+        // A coarse step must still be refined to the exact crossing.
+
+        let s = m.raycast(10.0, 50.0, 100.0, 1.0, 0.0, -1.0, 500.0, 7.0).unwrap();
+
+        assert!((s.x - 60.0).abs() < 1e-3, "x = {}", s.x);
+
+        assert!((s.y - 50.0).abs() < 1e-9);
+
+    }
+
+
+
+    #[test]
+
+    fn raycast_misses() {
+
+        let m = flat_plateau();
+
+        // pointing up
+
+        assert!(m.raycast(50.0, 50.0, 100.0, 0.0, 0.0, 1.0, 500.0, 1.0).is_none());
+
+        // too short to reach the ground
+
+        assert!(m.raycast(50.0, 50.0, 100.0, 0.0, 0.0, -1.0, 10.0, 1.0).is_none());
+
+        // leaves the footprint before descending far enough
+
+        assert!(m.raycast(50.0, 50.0, 100.0, 1.0, 0.0, -0.1, 500.0, 1.0).is_none());
+
+        // degenerate inputs
+
+        assert!(m.raycast(50.0, 50.0, 100.0, 0.0, 0.0, 0.0, 500.0, 1.0).is_none());
+
+        assert!(m.raycast(50.0, 50.0, 100.0, 0.0, 0.0, -1.0, 500.0, 0.0).is_none());
+
+    }
+
+
+
+    #[test]
+
+    fn raycast_from_underground_reports_surface_below() {
+
+        let m = flat_plateau();
+
+        let s = m.raycast(20.0, 20.0, 10.0, 1.0, 0.0, 0.0, 500.0, 1.0).unwrap();
+
+        assert!((s.x - 20.0).abs() < 1e-9 && (s.z - 50.0).abs() < 1e-6);
+
+    }
+
+
+
     #[test]
 
     fn world_roundtrip() {

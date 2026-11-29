@@ -30,6 +30,12 @@ const X_LEFT   = null, X_RIGHT    = null;
 
 const Z_TOP    = null, Z_BOTTOM   = null;
 
+
+
+// Decimal places shown in the tooltip (and copied on click).
+
+const DECIMALS = 2;
+
 // -------------------------------------------------------------------------
 
 
@@ -67,6 +73,12 @@ function rgba(img) {
   return ctx.getImageData(0, 0, c.width, c.height);
 
 }
+
+
+
+// Fixed decimals; avoids "-0.00" for values that round to zero.
+
+const fmt = (n) => (Math.abs(n) < 0.5 * 10 ** -DECIMALS ? 0 : n).toFixed(DECIMALS);
 
 
 
@@ -120,7 +132,9 @@ async function main() {
 
 
 
-  canvas.addEventListener('pointermove', (e) => {
+  // Point under the cursor in display convention, or null when off the map.
+
+  const pointAt = (e) => {
 
     const r = canvas.getBoundingClientRect();
 
@@ -128,15 +142,25 @@ async function main() {
 
     const v = (e.clientY - r.top) / r.height;
 
-    if (u < 0 || u > 1 || v < 0 || v > 1) { tip.hidden = true; return; }
+    if (u < 0 || u > 1 || v < 0 || v > 1) return null;
 
 
 
     const s = map.sample_uv(u, v);
 
-    tip.textContent = `X ${s.x}\nY ${s.z}\nZ ${s.y}`;   // wasm z (height) -> display Y; wasm y -> display Z
+    const p = { x: fmt(s.x), y: fmt(s.z), z: fmt(s.y) };   // wasm z (height) -> display Y; wasm y -> display Z
 
     s.free();
+
+    return p;
+
+  };
+
+
+
+  const show = (e, text) => {
+
+    tip.textContent = text;
 
     tip.hidden = false;
 
@@ -151,6 +175,50 @@ async function main() {
     const top = e.clientY + pad + h > innerHeight ? e.clientY - pad - h : e.clientY + pad;
 
     tip.style.transform = `translate(${left}px, ${top}px)`;
+
+  };
+
+
+
+  const label = (p) => `X ${p.x}\nY ${p.y}\nZ ${p.z}`;
+
+
+
+  canvas.addEventListener('pointermove', (e) => {
+
+    const p = pointAt(e);
+
+    if (!p) { tip.hidden = true; return; }
+
+    show(e, label(p));
+
+  });
+
+
+
+  // Click to copy "X, Y, Z" to the clipboard.
+
+  canvas.addEventListener('click', async (e) => {
+
+    const p = pointAt(e);
+
+    if (!p) return;
+
+    let status;
+
+    try {
+
+      await navigator.clipboard.writeText(`${p.x}, ${p.y}, ${p.z}`);
+
+      status = 'copied';
+
+    } catch {
+
+      status = 'copy failed';
+
+    }
+
+    show(e, `${label(p)}\n${status}`);
 
   });
 
